@@ -9,6 +9,7 @@ execução, tal como nos dados do SNS (decisão D4).
 from __future__ import annotations
 
 import sys
+import time
 from datetime import date, timedelta
 from pathlib import Path
 
@@ -29,7 +30,10 @@ REGIONS: dict[str, tuple[float, float]] = {
 }
 
 RAW_PATH = Path(__file__).resolve().parents[2] / "data" / "raw" / "meteo.parquet"
-TIMEOUT_SECONDS = 60
+TIMEOUT_SECONDS = 120
+# Open-Meteo sometimes times out for one region (2026-12-16: the Algarve).
+# Try again, waiting longer each time, before falling back.
+RETRY_WAITS_SECONDS = (10, 30)
 
 
 def download_region(region: str, lat: float, lon: float, end_date: date) -> pd.DataFrame:
@@ -51,15 +55,44 @@ def download_region(region: str, lat: float, lon: float, end_date: date) -> pd.D
     return df.dropna(subset=VARIABLES, how="all")
 
 
-def main() -> int:
+def download_with_retries(region: str, lat: float, lon: float, end_date: date, waits=RETRY_WAITS_SECONDS) -> pd.DataFrame:
+    for wait in (*waits, None):
+        try:
+            return download_region(region, lat, lon, end_date)
+        except Exception as error:
+            if wait is None:
+                raise
+            print(f"AVISO  {region}: {error}; nova tentativa em {wait} s", file=sys.stderr)
+            time.sleep(wait)
+    raise AssertionError("unreachable")
+
+
+def previous_rows(region: str, path: Path | None = None) -> pd.DataFrame | None:
+    """The region's rows from the last successful run, if any."""
+    path = path or RAW_PATH
+    if not path.exists():
+        return None
+    old = pd.read_parquet(path)
+    rows = old[old["ars"] == region]
+    return rows if not rows.empty else None
+
+
+def main(download=download_with_retries) -> int:
     end_date = date.today() - timedelta(days=1)
     frames = []
     for region, (lat, lon) in REGIONS.items():
         try:
-            df = download_region(region, lat, lon, end_date)
+            df = download(region, lat, lon, end_date)
         except Exception as error:
-            print(f"ERRO   {region}: {error}", file=sys.stderr)
-            return 1
+            # Weather is an input, not the forecast: one region that won't
+            # answer keeps yesterday's data rather than stopping the day's run.
+            df = previous_rows(region)
+            if df is None:
+                print(f"ERRO   {region}: {error} (sem dados anteriores)", file=sys.stderr)
+                return 1
+            print(f"AVISO  {region}: {error}; mantidos os dados anteriores (até {df['periodo'].max().date()})", file=sys.stderr)
+            frames.append(df)
+            continue
         frames.append(df)
         print(f"OK     {region}: {len(df):>5} dias, {df['periodo'].min().date()} -> {df['periodo'].max().date()}")
 
