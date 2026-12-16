@@ -3,7 +3,7 @@ import struct
 import pandas as pd
 import pytest
 
-from src.ingest.sns import RAW_DIR, normalize, parse_wkb_point
+from src.ingest.sns import RAW_DIR, merge_with_history, normalize, parse_wkb_point
 
 
 def test_parse_wkb_point_reads_lon_lat():
@@ -45,3 +45,17 @@ def test_log_publication_appends_one_row_per_check(tmp_path, monkeypatch):
     assert list(rows.columns) == ["checked_at", "dataset_id", "last_day"]
     assert rows["checked_at"].tolist() == ["2026-10-07T08:00:00Z", "2026-10-08T08:00:00Z"]
     assert (rows["last_day"] == "2026-10-03").all()
+
+
+def test_history_the_sns_stops_publishing_is_kept():
+    # 2026-12: the flu dataset was cut to start in 2025-09; nine years of history must survive.
+    old = pd.DataFrame({"periodo": pd.to_datetime(["2016-11-01", "2025-09-14", "2025-09-15"]), "valor": [1.0, 2.0, 3.0]})
+    new = pd.DataFrame({"periodo": pd.to_datetime(["2025-09-15", "2026-12-14"]), "valor": [30.0, 4.0]})
+    merged = merge_with_history(new, old, "periodo")
+    assert list(merged["periodo"].dt.strftime("%Y-%m-%d")) == ["2016-11-01", "2025-09-14", "2025-09-15", "2026-12-14"]
+    assert merged.loc[merged["periodo"] == "2025-09-15", "valor"].item() == 30.0, "the new download wins where both have the day"
+
+
+def test_a_row_without_a_date_is_dropped():
+    df = pd.DataFrame({"periodo": ["2026-12-01", None], "valor": [1.0, None]})
+    assert len(normalize(df, "periodo")) == 1

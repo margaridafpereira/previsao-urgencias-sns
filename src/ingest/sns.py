@@ -60,14 +60,32 @@ def normalize(df: pd.DataFrame, date_column: str) -> pd.DataFrame:
         df["lon"] = points.map(lambda p: p[0] if p else None)
         df["lat"] = points.map(lambda p: p[1] if p else None)
     df = df.drop_duplicates()
+    # A row with no date can't be placed anywhere (the SNS published one in 2026-12).
+    df = df.dropna(subset=[date_column])
     return df.sort_values(date_column).reset_index(drop=True)
 
 
-def save(df: pd.DataFrame, dataset_id: str) -> Path:
+def merge_with_history(new: pd.DataFrame, old: pd.DataFrame | None, date_column: str) -> pd.DataFrame:
+    """Keeps the days the SNS no longer publishes.
+
+    In 2026-12 the flu dataset was cut to start in 2025-09, dropping nine years
+    the models train on. What came before the first day of the new download is
+    kept from the previous file; from that day on, the new download wins, so
+    corrections the SNS makes are picked up.
+    """
+    if old is None or old.empty or new.empty:
+        return new
+    kept = old[old[date_column] < new[date_column].min()]
+    return pd.concat([kept, new], ignore_index=True).sort_values(date_column).reset_index(drop=True)
+
+
+def save(df: pd.DataFrame, dataset_id: str, date_column: str) -> tuple[Path, pd.DataFrame]:
     RAW_DIR.mkdir(parents=True, exist_ok=True)
     path = RAW_DIR / f"{dataset_id}.parquet"
-    df.to_parquet(path, index=False)
-    return path
+    old = pd.read_parquet(path) if path.exists() else None
+    merged = merge_with_history(df, old, date_column)
+    merged.to_parquet(path, index=False)
+    return path, merged
 
 
 def log_publication(dataset_id: str, last_day, checked_at: datetime | None = None) -> None:
@@ -86,7 +104,7 @@ def main() -> int:
     for dataset_id, date_column in DATASETS.items():
         try:
             df = normalize(download_dataset(dataset_id), date_column)
-            path = save(df, dataset_id)
+            path, df = save(df, dataset_id, date_column)
         except Exception as error: 
             print(f"ERRO   {dataset_id}: {error}", file=sys.stderr)
             failures += 1

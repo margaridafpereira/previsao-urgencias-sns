@@ -27,7 +27,11 @@ REGIONS = [
 ]
 
 
-def _short_name(indicator: str) -> str | None:
+def _short_name(indicator: object) -> str | None:
+    # The SNS sometimes publishes an empty row (no date, no indicator, no value):
+    # it has no indicator to map, so it is dropped like any unknown one.
+    if not isinstance(indicator, str):
+        return None
     return next((short for prefix, short in INDICATORS.items() if indicator.startswith(prefix)), None)
 
 
