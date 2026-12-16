@@ -55,6 +55,7 @@ Mean absolute error over five series (four regions and mainland Portugal). Horiz
 - **Evaluation:** walk-forward, one forecast origin per day, horizons 1–14. Validation on 2023–2024 for every choice, test on 2025 onwards for the final comparison only. Leakage tests check that no feature uses data after the origin.
 - **Intervals:** quantile LightGBM at 10 % and 90 %, widened by conformal margins learnt on validation.
 - **Regions:** a region is forecast when it has recent data. The Algarve's waiting time is currently not published by the SNS, so it is shown as "no recent data" and returns automatically if publication resumes.
+- **Built to keep running:** the collection keeps the history the SNS stops publishing, skips malformed rows, and survives a weather source timing out, so one bad day upstream doesn't stop the forecast (D24).
 - **Cost:** zero. Public data, open-source models, free GitHub Actions and Pages.
 
 Every decision, with its context and the alternatives rejected, is in the decision log.
@@ -63,7 +64,7 @@ Every decision, with its context and the alternatives rejected, is in the decisi
 
 | Document | Content |
 |---|---|
-| [docs/decisions.md](docs/decisions.md) | Decision log (D1–D23): what was decided, why, and what it cost |
+| [docs/decisions.md](docs/decisions.md) | Decision log (D1–D24): what was decided, why, and what it cost |
 | [docs/literature.md](docs/literature.md) | Literature review: models and predictors for ED forecasting, and how this project compares |
 | [docs/data-sources.md](docs/data-sources.md) | Data sources, endpoints, fields, data quality, and sources rejected |
 | [notebooks/01-eda.ipynb](notebooks/01-eda.ipynb) | Exploratory analysis: gaps, trend, seasonality, flu, temperature, COVID |

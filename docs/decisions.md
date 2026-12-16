@@ -40,7 +40,7 @@ Each entry records the context, the decision and its consequences. Entries are n
 
 ---
 
-## D4: Full download on every run, not incremental
+## D4: Full download on every run, not incremental (amended by D24)
 
 **Context.** The four SNS datasets total about 4 MB as Parquet, a full download takes seconds, and the SNS can revise values for past days.
 
@@ -489,3 +489,21 @@ The delay decides which horizons the published forecast really needs. If the lat
 **Consequences.**
 - There is no extra account or service, and nothing to wake up: the page loads instantly and costs nothing.
 - The page cannot recompute anything on demand. If the daily workflow fails, the page keeps the last forecast and shows a warning when it is more than 2 days old.
+
+## D24: Keep the history the SNS stops publishing, and don't let one source stop the day
+
+**Context.** In December 2026 the daily run failed for about two weeks, and the page kept a stale forecast. Two things happened at once:
+- the SNS published one empty row in the flu dataset (no date, no indicator, no value), and mapping the indicator crashed on it;
+- the SNS also cut that dataset to start in September 2025. Under D4 the next successful download would have replaced nine years of `respiratory_pct` that every model uses.
+
+A few days later, Open-Meteo timed out for one region and stopped the whole run again.
+
+**Decision.**
+- **SNS:** each download is still complete (D4), but it is merged with the previous file: what comes before the first day of the new download is kept, and from that day on the new download wins, so SNS corrections still come through. Rows without a date or an indicator are dropped.
+- **Weather:** each region is tried up to three times (120 s timeout, waits of 10 s and 30 s). If it still fails, that region keeps the data from the last good run, with a warning, and the run goes on. It fails only when there is no earlier data for the region.
+
+**Consequences.**
+- (+) A change on the SNS side can no longer erase history, and a passing outage no longer costs a day's forecast.
+- (+) Tests cover the empty row, the cut history, the retries and the fallback.
+- (−) If the SNS deliberately withdraws old data, it stays here. That is the intended trade-off for a forecasting archive, and it shows in the daily `git diff`.
+- (−) On a day with a weather fallback, that region's weather is one day older; the models only use weather up to the latest official SNS day, so the forecast does not change.
