@@ -291,3 +291,7 @@ checked_at,dataset_id,last_day
 2026-12-31T16:05:22Z,atividade-sindrome-gripal-csh,2026-12-29
 2026-12-31T16:05:24Z,atendimentos-em-urgencia-triagem-manchester,2026-10-01
 2026-12-31T16:05:25Z,atendimentos-por-tipo-de-urgencia-hospitalar-link,2026-10-01
+2027-01-01T16:28:25Z,monitorizacao-sazonal-csh,2026-12-29
+2027-01-01T16:28:32Z,atividade-sindrome-gripal-csh,2026-12-29
+2027-01-01T16:28:34Z,atendimentos-em-urgencia-triagem-manchester,2026-10-01
+2027-01-01T16:28:35Z,atendimentos-por-tipo-de-urgencia-hospitalar-link,2026-10-01
